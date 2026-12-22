@@ -1,6 +1,6 @@
 name: Build Kairos Fx APK
 
-# Builds the standalone Kairos Fx app (com.kairos.fx) from KairosFx.zip.
+# Builds the standalone Kairos Fx app (com.kairos.fx) from the newest zip in the repo root.
 # Runs on every push to main, or from Actions > Build Kairos Fx APK > Run workflow.
 on:
   push:
@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, to tell which zip was uploaded last
 
       - uses: actions/setup-java@v4
         with:
@@ -67,8 +69,16 @@ jobs:
       - name: Unpack app zip
         run: |
           set -e
-          test -f KairosFx.zip || { echo "::error::Upload KairosFx.zip to the repo root."; exit 1; }
-          unzip -q KairosFx.zip -d "$RUNNER_TEMP/app"
+          # Any zip name works. With several zips in the root, the last uploaded one is built.
+          ZIP=""; BEST=0
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            T=$(git log -1 --format=%ct -- "$f")
+            if [ "$T" -gt "$BEST" ]; then BEST=$T; ZIP=$f; fi
+          done
+          test -n "$ZIP" || { echo "::error::Upload the app zip to the repo root."; exit 1; }
+          echo "Building from $ZIP"
+          unzip -q "./$ZIP" -d "$RUNNER_TEMP/app"
           echo "ROOT=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
 
       - name: Build Kairos Fx
